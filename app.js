@@ -201,12 +201,22 @@ function initMapIfNeeded() {
     zoomControl: true
   });
 
-  // 戶外大太陽下極清晰的高對比淺色地圖底圖
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    subdomains: 'abcd',
+  // 戶外清晰免金鑰底圖：預設使用台灣國土測繪中心「通用版電子地圖」(繁體中文超清楚)，另附 OpenStreetMap 可切換
+  const nlscLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+    attribution: '&copy; 內政部國土測繪中心 (NLSC)',
     maxZoom: 19
-  }).addTo(map);
+  });
+
+  const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19
+  });
+
+  nlscLayer.addTo(map);
+  L.control.layers({
+    '台灣電子地圖': nlscLayer,
+    'OpenStreetMap': osmLayer
+  }, null, { position: 'topright' }).addTo(map);
 
   clusterGroup = L.markerClusterGroup({
     maxClusterRadius: 42,
