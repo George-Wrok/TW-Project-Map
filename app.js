@@ -455,7 +455,8 @@ function applyApiData(data) {
   state.rawData = data;
   state.projects = data.projects || [];
 
-  $('status-subtitle').textContent = `更新：${data.updatedAt || '-'}・近 60 天共 ${data.total || 0} 筆`;
+  const shortTime = (data.updatedAt || '-').replace(/^\d{4}\//, '');
+  $('status-subtitle').textContent = `${shortTime}・近60天 ${data.total || 0} 筆`;
   $('assigned-count-badge').textContent = `(${data.assignedCount || 0})`;
 
   const hint = $('missing-geo-hint');
@@ -664,12 +665,12 @@ function buildNavButtonsHtml(p) {
   const btns = [];
   if ((state.mode === 'site' || state.mode === 'both') && p.site) {
     const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.site.lat},${p.site.lng}`;
-    const label = state.mode === 'both' ? '🧭 導航案場' : '🧭 Google Maps 導航';
+    const label = state.mode === 'both' ? '🧭 導航案場' : '🧭 導航';
     btns.push(`<a class="action-btn action-nav-site" href="${navUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   }
   if ((state.mode === 'vendor' || state.mode === 'both') && p.vendorLoc) {
     const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.vendorLoc.lat},${p.vendorLoc.lng}`;
-    const label = state.mode === 'both' ? '🧭 導航廠商' : '🧭 Google Maps 導航';
+    const label = state.mode === 'both' ? '🧭 導航廠商' : '🧭 導航';
     btns.push(`<a class="action-btn action-nav-vendor" href="${navUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   }
   return btns.join('');
@@ -754,7 +755,7 @@ function createProjectMarker(p, pinType, loc) {
         ${loc.address ? `<div style="font-size:12px;color:#64748b;">📌 ${escapeHtml(loc.address)}</div>` : ''}
       </div>
       <div class="popup-actions">
-        <a class="action-btn ${isSite ? 'action-nav-site' : 'action-nav-vendor'}" href="${navUrl}" target="_blank" rel="noopener noreferrer">🧭 Google Maps 導航</a>
+        <a class="action-btn ${isSite ? 'action-nav-site' : 'action-nav-vendor'}" href="${navUrl}" target="_blank" rel="noopener noreferrer">🧭 ${isSite ? '導航案場' : '導航廠商'}</a>
         ${p.url ? `<a class="action-btn action-pcc" href="${escapeAttr(p.url)}" target="_blank" rel="noopener noreferrer">📄 採購網原文</a>` : ''}
       </div>
     </div>
