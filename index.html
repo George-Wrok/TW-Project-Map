@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1D4ED8" />
+  <title>附近標案與客戶地圖 | 外勤業務雷達</title>
+
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet & MarkerCluster (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ==================== 通行碼鎖定畫面 ==================== -->
+  <div id="auth-overlay" class="auth-overlay">
+    <div class="auth-card">
+      <div class="auth-icon">📍</div>
+      <h1 class="auth-title">附近標案與客戶地圖</h1>
+      <p class="auth-subtitle">外勤業務專用・近 60 天標案雷達</p>
+
+      <div id="api-not-configured-box" class="setup-warning hidden">
+        <strong>⚠️ 尚未設定後端 API 網址</strong>
+        <p>請先部署 <code>WebApi.js</code> 為 Google Apps Script 網頁應用程式，並將網址貼到 <code>app.js</code> 最上方的 <code>API_URL</code>。</p>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <label for="passcode-input" class="auth-label">請輸入公司通行碼</label>
+        <input
+          id="passcode-input"
+          type="password"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          placeholder="輸入通行碼"
+          required
+        />
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button id="auth-submit-btn" type="submit" class="btn-primary btn-full">
+          驗證並進入地圖
+        </button>
+      </form>
+      <p class="auth-hint">驗證成功後本機將自動記住，下次開啟免重複輸入。</p>
+    </div>
+  </div>
+
+  <!-- ==================== 主應用程式 ==================== -->
+  <div id="app" class="app hidden">
+    <!-- 頂部導覽列 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-dot">📍</span>
+        <div>
+          <h1 class="brand-title">附近案場與客戶</h1>
+          <div id="status-subtitle" class="brand-sub">載入中...</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="locate-btn" class="btn-gps" title="定位我目前的位置">
+          <span class="gps-icon">🎯</span>
+          <span class="gps-text">定位</span>
+        </button>
+        <button id="refresh-btn" class="btn-icon" title="重新抓取最新試算表資料">🔄</button>
+        <button id="logout-btn" class="btn-icon" title="登出 / 清除通行碼">🔒</button>
+      </div>
+    </header>
+
+    <!-- 核心控制列（戶外大字好點擊） -->
+    <section class="control-bar">
+      <!-- 模式切換：案場位置 / 廠商位置 / 兩者同時 -->
+      <div class="mode-segment" role="group" aria-label="位置顯示模式">
+        <button class="seg-btn active" data-mode="site">
+          <span class="dot dot-site"></span>案場位置
+        </button>
+        <button class="seg-btn" data-mode="vendor">
+          <span class="dot dot-vendor"></span>廠商位置
+        </button>
+        <button class="seg-btn" data-mode="both">
+          兩者同時
+        </button>
+      </div>
+
+      <!-- 已建檔切換開關 + 篩選折疊按鈕 -->
+      <div class="quick-row">
+        <label class="toggle-pill" for="show-assigned-toggle">
+          <input type="checkbox" id="show-assigned-toggle" />
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">顯示已建檔 <strong id="assigned-count-badge">(0)</strong></span>
+        </label>
+
+        <button id="toggle-filters-btn" class="btn-filter-toggle" aria-expanded="false">
+          🔍 篩選 <span id="active-filter-badge" class="filter-badge hidden">0</span>
+        </button>
+      </div>
+
+      <!-- 距離快選（定位後顯示） -->
+      <div id="radius-bar" class="radius-bar hidden">
+        <span class="radius-label">距離：</span>
+        <button class="chip active" data-radius="0">不限</button>
+        <button class="chip" data-radius="5">5 km</button>
+        <button class="chip" data-radius="15">15 km</button>
+        <button class="chip" data-radius="30">30 km</button>
+      </div>
+
+      <!-- 展開式進階篩選面板 -->
+      <div id="filters-panel" class="filters-panel hidden">
+        <div class="filter-grid">
+          <div class="filter-item filter-search">
+            <input
+              id="search-input"
+              type="search"
+              placeholder="搜尋標案名稱、得標廠商、機關..."
+            />
+          </div>
+
+          <div class="filter-item">
+            <label for="category-filter">工程類別</label>
+            <select id="category-filter">
+              <option value="">全部類別</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label for="city-filter">縣市</label>
+            <select id="city-filter">
+              <option value="">全部縣市</option>
+            </select>
+          </div>
+
+          <div class="filter-item" id="territory-filter-wrap">
+            <label for="territory-filter">Territory / 業務</label>
+            <select id="territory-filter" disabled>
+              <option value="">僅顯示 New（未建檔）</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label for="sort-select">排序方式</label>
+            <select id="sort-select">
+              <option value="distance">距離最近（需定位）</option>
+              <option value="date" selected>最新決標日</option>
+              <option value="amount">決標金額高 → 低</option>
+            </select>
+          </div>
+
+          <div class="filter-item filter-reset-wrap">
+            <button id="reset-filters-btn" type="button" class="btn-outline btn-full">清除篩選</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 手機版 視圖切換列 (地圖 / 列表) -->
+    <div class="mobile-view-tabs">
+      <button id="tab-map-btn" class="view-tab active" data-view="map">
+        🗺️ 地圖模式 <span id="map-count-pill" class="count-pill">0</span>
+      </button>
+      <button id="tab-list-btn" class="view-tab" data-view="list">
+        📋 列表模式 <span id="list-count-pill" class="count-pill">0</span>
+      </button>
+    </div>
+
+    <!-- 主內容區（電腦左右分欄 / 手機頁籤切換） -->
+    <main class="workspace" data-mobile-view="map">
+      <!-- 列表區 -->
+      <aside class="list-pane">
+        <div class="list-summary">
+          <span id="result-summary">共 0 筆資料</span>
+          <span id="missing-geo-hint" class="geo-hint hidden"></span>
+        </div>
+        <div id="cards-container" class="cards-container">
+          <!-- 卡片由 JS 動態渲染 -->
+        </div>
+      </aside>
+
+      <!-- 地圖區 -->
+      <section class="map-pane">
+        <div id="map"></div>
+        <!-- 地圖圖例 -->
+        <div class="map-legend">
+          <div class="legend-item"><span class="dot dot-site"></span>案場位置</div>
+          <div class="legend-item"><span class="dot dot-vendor"></span>廠商位置</div>
+          <div class="legend-item"><span class="dot dot-me"></span>目前位置</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 輕量提示吐司 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
